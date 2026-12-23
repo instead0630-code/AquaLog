@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AquaLog - 수조 수질 &amp; 날씨 기록</title>
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AquaLog" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-white/10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300">
+                    <i data-lucide="droplets" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight">AquaLog</h1>
+                    <p class="text-xs text-slate-400">수조 수질 · 날씨 · 히스토리 대시보드</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2 sm:space-x-3">
+                <div id="authStatusBadge" class="flex items-center gap-1.5 text-xs bg-white/10 px-3 py-1.5 rounded-full border border-white/15 transition-all">
+                    <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="authStatusText">연결 준비 중...</span>
+                </div>
+                <button id="btnGoogleAuth" type="button" class="text-xs font-medium bg-white/10 hover:bg-white/20 text-slate-100 border border-white/15 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+                    <span id="btnGoogleAuthText">Google 로그인</span>
+                </button>
+                <button id="btnChangeRegion" type="button" class="text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-400/30 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                    <span>지역 변경</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <!-- Weather & Summary Strip -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/20 flex items-center justify-center text-sky-300">
+                        <i id="weatherIcon" data-lucide="cloud" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="weatherLocation" class="text-sm font-semibold text-slate-200">경기도 파주시</span>
+                            <span id="weatherCondition" class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-slate-300">알 수 없음</span>
+                        </div>
+                        <p id="weatherDetails" class="text-xs text-slate-400 mt-1">기온 --°C · 습도 --% · 풍속 -- m/s</p>
+                    </div>
+                </div>
+                <button id="btnRefreshWeather" type="button" class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    <span>날씨 새로고침</span>
+                </button>
+            </div>
+
+            <div class="bg-slate-900 border border-white/10 rounded-2xl p-5 grid grid-cols-3 gap-2 text-center">
+                <div>
+                    <p class="text-[11px] text-slate-400">총 기록</p>
+                    <p id="statTotalLogs" class="text-xl font-bold text-white mt-0.5">0</p>
+                </div>
+                <div>
+                    <p class="text-[11px] text-slate-400">평균 수온</p>
+                    <p id="statAvgTemp" class="text-xl font-bold text-sky-300 mt-0.5">--°C</p>
+                </div>
+                <div>
+                    <p class="text-[11px] text-slate-400">평균 pH</p>
+                    <p id="statAvgPh" class="text-xl font-bold text-emerald-300 mt-0.5">--</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Form + Chart -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form id="logForm" class="lg:col-span-5 bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 id="formTitle" class="text-base font-semibold">수조 데이터 기록</h2>
+                    <button id="btnCancelEdit" type="button" class="hidden text-xs text-slate-400 hover:text-white cursor-pointer">수정 취소</button>
+                </div>
+                <input type="hidden" id="editDocId" value="" />
+
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="block text-xs text-slate-300 space-y-1">
+                        <span>날짜</span>
+                        <input id="inputDate" type="date" required class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+                    </label>
+                    <label class="block text-xs text-slate-300 space-y-1">
+                        <span>수온 (°C)</span>
+                        <input id="inputTemp" type="number" step="0.1" required placeholder="24.5" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+                    </label>
+                    <label class="block text-xs text-slate-300 space-y-1">
+                        <span>pH</span>
+                        <input id="inputPh" type="number" step="0.01" required placeholder="6.80" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+                    </label>
+                    <label class="block text-xs text-slate-300 space-y-1">
+                        <span>TDS (ppm)</span>
+                        <input id="inputTds" type="number" required placeholder="150" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+                    </label>
+                </div>
+
+                <label class="block text-xs text-slate-300 space-y-1">
+                    <span>메모 (환수, 먹이 반응, 생물 상태 등)</span>
+                    <textarea id="inputNote" rows="2" placeholder="예: 30% 환수 진행, 컨디션 양호" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400"></textarea>
+                </label>
+
+                <button id="btnSubmitLog" type="submit" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition cursor-pointer">
+                    기록 저장
+                </button>
+            </form>
+
+            <div class="lg:col-span-7 bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-white/10">
+                        <button type="button" data-metric="temp" class="metric-btn px-3 py-1 rounded-lg text-xs font-medium bg-sky-500 text-slate-950 cursor-pointer">수온</button>
+                        <button type="button" data-metric="ph" class="metric-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer">pH</button>
+                        <button type="button" data-metric="tds" class="metric-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer">TDS</button>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-white/10">
+                        <button type="button" data-period="week" class="period-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/15 text-white cursor-pointer">이번주</button>
+                        <button type="button" data-period="month" class="period-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer">이번달</button>
+                        <button type="button" data-period="year" class="period-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer">올해</button>
+                    </div>
+                </div>
+                <div class="relative flex-1 min-h-[250px]">
+                    <canvas id="waterChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- History (Calendar + Search) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <button id="tabCalendar" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 text-white cursor-pointer">달력</button>
+                        <button id="tabSearch" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer">검색</button>
+                    </div>
+                    <div id="calendarNav" class="flex items-center gap-2">
+                        <button id="btnPrevMonth" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                        <span id="calendarMonthLabel" class="text-sm font-semibold min-w-[92px] text-center"></span>
+                        <button id="btnNextMonth" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+
+                <div id="calendarView">
+                    <div class="grid grid-cols-7 text-center text-xs text-slate-400 pb-2">
+                        <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+                    </div>
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-1"></div>
+                </div>
+
+                <div id="searchView" class="hidden space-y-3">
+                    <input id="searchInput" type="search" placeholder="메모, 날짜, 날씨로 검색..." class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+                    <div id="searchResults" class="space-y-2 max-h-80 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-3">
+                <h3 id="selectedDateHeading" class="text-base font-semibold">날짜를 선택하세요</h3>
+                <div id="selectedDateRecords" class="space-y-3"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Region Picker Modal -->
+    <div id="regionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+        <div class="w-full max-w-2xl rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h4 class="text-base font-semibold">날씨 지역 변경</h4>
+                    <p class="text-xs text-slate-400">지역명을 검색하거나 프리셋 버튼을 눌러 원하는 지역을 선택하세요.</p>
+                </div>
+                <button id="btnCloseRegionModal" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-preset="37.5665,126.978,서울특별시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">서울</button>
+                <button type="button" data-preset="37.4563,126.7052,인천광역시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">인천</button>
+                <button type="button" data-preset="36.48,127.289,세종특별자치시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">세종</button>
+                <button type="button" data-preset="36.3504,127.3845,대전광역시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">대전</button>
+                <button type="button" data-preset="35.1595,126.8526,전남 광주" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">전남 광주</button>
+                <button type="button" data-preset="35.8714,128.6014,대구광역시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">대구</button>
+                <button type="button" data-preset="35.5384,129.3114,울산광역시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">울산</button>
+                <button type="button" data-preset="35.1796,129.0756,부산광역시" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">부산</button>
+                <button type="button" data-preset="33.4996,126.5312,제주특별자치도" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">제주</button>
+            </div>
+
+            <!-- API 키 없이 지역명으로 검색해 좌표·날씨를 불러오는 검색 바 -->
+            <div class="space-y-2">
+                <div class="flex gap-2">
+                    <input id="regionSearchInput" type="search" placeholder="지역명 검색" class="flex-1 rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+                    <button id="btnSearchRegion" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/30 cursor-pointer">검색</button>
+                </div>
+                <div id="regionSearchResults" class="hidden max-h-36 overflow-y-auto rounded-xl border border-white/10 bg-slate-950 divide-y divide-white/5"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="text-xs text-slate-300 space-y-0.5">
+                    <p id="pickedLocationName" class="font-semibold text-white">경기도 파주시</p>
+                    <p id="pickedCoords" class="text-slate-400">위도 37.76, 경도 126.78</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btnCancelRegion" type="button" class="px-4 py-2 rounded-xl text-xs bg-white/10 hover:bg-white/20 cursor-pointer">취소</button>
+                    <button id="btnApplyRegion" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">이 지역으로 적용</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+        <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4">
+            <h4 id="confirmTitle" class="text-base font-semibold">확인</h4>
+            <p id="confirmMessage" class="text-sm text-slate-300"></p>
+            <div class="flex justify-end gap-2">
+                <button id="confirmCancel" type="button" class="px-4 py-2 rounded-xl text-xs bg-white/10 hover:bg-white/20 cursor-pointer">취소</button>
+                <button id="confirmOk" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-400 text-white cursor-pointer">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+    <script type="module">
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'aqualog-default';
+        const STORAGE_KEYS = {
+            LOGS: 'aqualog_logs_v1',
+            LOCATION: 'aqualog_location_v1',
+            WEATHER_PREFIX: 'aqualog_weather_v1_'
+        };
+        const WEATHER_CACHE_TTL_MS = 30 * 60 * 1000;
+
+        let firebaseModules = null;
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeLogs = null;
+        let pendingOps = 0;
+
+        let allLogs = [];
+        const recordsByDate = new Map();
+
+        let selectedDateStr = '';
+        let calendarViewDate = new Date();
+        let currentMetric = 'temp';
+        let currentPeriodRange = 'week';
+        let activeHistoryView = 'calendar';
+        let waterChart = null;
+
+        let currentWeather = {
+            temp: null,
+            humidity: null,
+            wind: null,
+            condition: '알 수 없음',
+            icon: 'cloud',
+            locationName: '경기도 파주시',
+            lat: 37.76,
+            lon: 126.78
+        };
+
+        let draftLocation = {
+            lat: currentWeather.lat,
+            lon: currentWeather.lon,
+            name: currentWeather.locationName
+        };
+
+        function updateAuthUI() {
+            const btnText = document.getElementById('btnGoogleAuthText');
+            const btn = document.getElementById('btnGoogleAuth');
+            if (!btn || !btnText) return;
+
+            const isSignedInWithGoogle = Boolean(currentUser && !currentUser.isAnonymous);
+            if (isSignedInWithGoogle) {
+                btnText.textContent = currentUser.displayName ? `${currentUser.displayName} (로그아웃)` : '로그아웃';
+                btn.classList.remove('bg-white/10', 'hover:bg-white/20', 'border-white/15');
+                btn.classList.add('bg-emerald-500/15', 'hover:bg-emerald-500/25', 'border-emerald-400/30', 'text-emerald-200');
+            } else {
+                btnText.textContent = 'Google 로그인';
+                btn.classList.add('bg-white/10', 'hover:bg-white/20', 'border-white/15');
+                btn.classList.remove('bg-emerald-500/15', 'hover:bg-emerald-500/25', 'border-emerald-400/30', 'text-emerald-200');
+            }
+        }
+
+        async function handleGoogleAuthClick() {
+            if (!auth || !firebaseModules) {
+                showToast('클라우드 설정이 연결되지 않았습니다.', 'error');
+                return;
+            }
+
+            const isSignedInWithGoogle = Boolean(currentUser && !currentUser.isAnonymous);
+            if (isSignedInWithGoogle) {
+                const ok = await askConfirm('로그아웃', 'Google 계정에서 로그아웃하시겠습니까? 다시 로그인하면 클라우드 기록을 불러올 수 있습니다.');
+                if (!ok) return;
+                try {
+                    await firebaseModules.signOut(auth);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await firebaseModules.signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await firebaseModules.signInAnonymously(auth);
+                    }
+                    showToast('로그아웃되었습니다.');
+                } catch (err) {
+                    console.error('로그아웃 오류:', err);
+                    showToast('로그아웃에 실패했습니다.', 'error');
+                }
+                return;
+            }
+
+            try {
+                const provider = new firebaseModules.GoogleAuthProvider();
+                const result = await firebaseModules.signInWithPopup(auth, provider);
+                currentUser = result.user;
+                updateAuthUI();
+                showToast(`${currentUser.displayName || 'Google'} 계정으로 연동되었습니다!`);
+            } catch (err) {
+                console.error('Google 로그인 오류:', err);
+                showToast('Google 로그인에 실패했습니다. 팝업 차단 여부를 확인해 주세요.', 'error');
+            }
+        }
+
+        async function initFirebase() {
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+            if (!firebaseConfig) {
+                setSyncStatus('offline', '오프라인 저장됨');
+                updateAuthUI();
+                return;
+            }
+
+            setSyncStatus('syncing', '클라우드 연결 중...');
+            const fallbackTimer = setTimeout(() => {
+                if (!currentUser) setSyncStatus('offline', '오프라인 저장됨');
+            }, 3000);
+
+            try {
+                const [appMod, authMod, fsMod] = await Promise.all([
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+                ]);
+                firebaseModules = { ...appMod, ...authMod, ...fsMod };
+
+                const app = firebaseModules.initializeApp(firebaseConfig);
+                db = firebaseModules.getFirestore(app);
+                auth = firebaseModules.getAuth(app);
+
+                try {
+                    await firebaseModules.enableIndexedDbPersistence(db);
+                } catch (persistErr) {
+                    console.info('오프라인 퍼시스턴스 건너뜀:', persistErr.code);
+                }
+
+                firebaseModules.onAuthStateChanged(auth, (user) => {
+                    currentUser = user;
+                    updateAuthUI();
+                    if (user) {
+                        subscribeToLogs();
+                    }
+                });
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await firebaseModules.signInWithCustomToken(auth, __initial_auth_token);
+                } else if (!auth.currentUser) {
+                    await firebaseModules.signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                clearTimeout(fallbackTimer);
+                updateAuthUI();
+            } catch (error) {
+                clearTimeout(fallbackTimer);
+                console.error('Firebase init error:', error);
+                setSyncStatus('offline', '오프라인 저장됨');
+                updateAuthUI();
+            }
+        }
+
+        function getLogsCollection() {
+            if (!db || !currentUser || !firebaseModules) return null;
+            return firebaseModules.collection(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs');
+        }
+
+        function subscribeToLogs() {
+            if (typeof unsubscribeLogs === 'function') {
+                unsubscribeLogs();
+                unsubscribeLogs = null;
+            }
+            const colRef = getLogsCollection();
+            if (!colRef || !firebaseModules) return;
+
+            unsubscribeLogs = firebaseModules.onSnapshot(colRef, { includeMetadataChanges: true }, (snapshot) => {
+                if (pendingOps > 0 && snapshot.metadata.fromCache) return;
+
+                const cloudLogs = [];
+                snapshot.forEach((docSnap) => {
+                    cloudLogs.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                allLogs = cloudLogs;
+                rebuildIndexAndSort();
+                saveLogsToCache();
+                renderAll();
+
+                if (pendingOps === 0) {
+                    if (snapshot.metadata.fromCache && !navigator.onLine) {
+                        setSyncStatus('offline', '오프라인 저장됨');
+                    } else {
+                        setSyncStatus('synced', currentUser && !currentUser.isAnonymous ? '클라우드 동기화됨 ✓' : '동기화됨 ✓');
+                    }
+                }
+            }, (error) => {
+                console.error('Firestore 구독 오류:', error);
+                setSyncStatus('error', '동기화 오류');
+            });
+            return unsubscribeLogs;
+        }
+
+        function refreshIcons() {
+            try {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            } catch (e) {
+                console.warn('아이콘 갱신 건너뜀:', e);
+            }
+        }
+
+        function formatLocalDateStr(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function parseLocalDate(dateStr) {
+            const [y, m, d] = String(dateStr || '').split('-').map(Number);
+            if (!y || !m || !d) return null;
+            return new Date(y, m - 1, d);
+        }
+
+        function getTodayStr() {
+            return formatLocalDateStr(new Date());
+        }
+
+        function formatKoreanDate(dateStr) {
+            const dt = parseLocalDate(dateStr);
+            if (!dt) return dateStr;
+            const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+            return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일 (${weekdays[dt.getDay()]})`;
+        }
+
+        function escapeHtml(str = '') {
+            return String(str)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const el = document.createElement('div');
+            const tone = type === 'error'
+                ? 'bg-rose-950/95 border-rose-400/40 text-rose-100'
+                : 'bg-slate-900/95 border-sky-400/40 text-slate-100';
+            el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-lg ${tone}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 2800);
+        }
+
+        function askConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirmModal');
+                const titleEl = document.getElementById('confirmTitle');
+                const msgEl = document.getElementById('confirmMessage');
+                const okBtn = document.getElementById('confirmOk');
+                const cancelBtn = document.getElementById('confirmCancel');
+
+                titleEl.textContent = title;
+                msgEl.textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    okBtn.removeEventListener('click', onOk);
+                    cancelBtn.removeEventListener('click', onCancel);
+                    resolve(result);
+                };
+                const onOk = () => cleanup(true);
+                const onCancel = () => cleanup(false);
+
+                okBtn.addEventListener('click', onOk);
+                cancelBtn.addEventListener('click', onCancel);
+            });
+        }
+
+        function setSyncStatus(state, text) {
+            const dot = document.getElementById('syncDot');
+            const label = document.getElementById('authStatusText');
+            if (label && text) label.textContent = text;
+            if (!dot) return;
+
+            dot.classList.remove('bg-amber-400', 'bg-emerald-400', 'bg-sky-400', 'bg-rose-400', 'animate-pulse');
+            if (state === 'synced') dot.classList.add('bg-emerald-400');
+            else if (state === 'syncing') dot.classList.add('bg-amber-400', 'animate-pulse');
+            else if (state === 'offline') dot.classList.add('bg-sky-400');
+            else if (state === 'error') dot.classList.add('bg-rose-400');
+            else dot.classList.add('bg-slate-400');
+        }
+
+        function rebuildIndexAndSort() {
+            allLogs.sort((a, b) => {
+                if (a.date !== b.date) return b.date.localeCompare(a.date);
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+            recordsByDate.clear();
+            for (const item of allLogs) {
+                if (!item.date) continue;
+                let bucket = recordsByDate.get(item.date);
+                if (!bucket) {
+                    bucket = [];
+                    recordsByDate.set(item.date, bucket);
+                }
+                bucket.push(item);
+            }
+        }
+
+        function saveLogsToCache() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(allLogs));
+            } catch (e) {
+                console.warn('로컬 캐시 저장 실패:', e);
+            }
+        }
+
+        function loadLogsFromCache() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    allLogs = parsed;
+                    rebuildIndexAndSort();
+                    return true;
+                }
+            } catch (e) {
+                console.warn('로컬 캐시 로드 실패:', e);
+            }
+            return false;
+        }
+
+        function loadSavedLocation() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.LOCATION);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (typeof parsed.lat === 'number' && typeof parsed.lon === 'number') {
+                    currentWeather.lat = parsed.lat;
+                    currentWeather.lon = parsed.lon;
+                    currentWeather.locationName = parsed.name || '선택한 지역';
+                }
+            } catch (e) {
+                console.warn('저장된 지역 불러오기 실패:', e);
+            }
+        }
+
+        function saveLocation(lat, lon, name) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.LOCATION, JSON.stringify({ lat, lon, name }));
+            } catch (e) {
+                console.warn('지역 저장 실패:', e);
+            }
+        }
+
+        function getWeatherMeta(code) {
+            if (code === 0) return { label: '맑음', icon: 'sun' };
+            if (code <= 3) return { label: '구름 조금', icon: 'cloud-sun' };
+            if (code <= 48) return { label: '안개/흐림', icon: 'cloud' };
+            if (code <= 67) return { label: '비', icon: 'cloud-rain' };
+            if (code <= 77) return { label: '눈', icon: 'snowflake' };
+            return { label: '소나기/뇌우', icon: 'cloud-lightning' };
+        }
+
+        function updateWeatherUI() {
+            document.getElementById('weatherLocation').textContent = currentWeather.locationName;
+            document.getElementById('weatherCondition').textContent = currentWeather.condition;
+            document.getElementById('weatherDetails').textContent = currentWeather.temp !== null
+                ? `기온 ${currentWeather.temp}°C · 습도 ${currentWeather.humidity}% · 풍속 ${currentWeather.wind} m/s`
+                : '기온 --°C · 습도 --% · 풍속 -- m/s';
+            const iconEl = document.getElementById('weatherIcon');
+            if (iconEl) {
+                iconEl.setAttribute('data-lucide', currentWeather.icon || 'cloud');
+                refreshIcons();
+            }
+        }
+
+        async function fetchWeather(lat, lon, locationName, forceRefresh = false) {
+            const cacheKey = `${STORAGE_KEYS.WEATHER_PREFIX}${lat.toFixed(2)}_${lon.toFixed(2)}`;
+            if (!forceRefresh) {
+                try {
+                    const cachedRaw = localStorage.getItem(cacheKey);
+                    if (cachedRaw) {
+                        const cached = JSON.parse(cachedRaw);
+                        if (Date.now() - cached.timestamp < WEATHER_CACHE_TTL_MS) {
+                            currentWeather = { ...cached.data, locationName, lat, lon };
+                            updateWeatherUI();
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('날씨 캐시 읽기 오류:', e);
+                }
+            }
+
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Asia%2FSeoul`;
+                const res = await fetch(url);
+                if (!res.ok) throw new Error('날씨 API 응답 오류');
+                const data = await res.json();
+                const current = data.current;
+                const meta = getWeatherMeta(current.weather_code);
+
+                currentWeather = {
+                    temp: Math.round(current.temperature_2m * 10) / 10,
+                    humidity: current.relative_humidity_2m,
+                    wind: current.wind_speed_10m,
+                    condition: meta.label,
+                    icon: meta.icon,
+                    locationName,
+                    lat,
+                    lon
+                };
+
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify({ timestamp: Date.now(), data: currentWeather }));
+                } catch (e) {
+                    console.warn('날씨 캐시 저장 실패:', e);
+                }
+                updateWeatherUI();
+            } catch (error) {
+                console.error('날씨 정보 조회 실패:', error);
+                updateWeatherUI();
+            }
+        }
+
+        async function searchRegionsByName(query) {
+            const resultsEl = document.getElementById('regionSearchResults');
+            const trimmed = (query || '').trim();
+            if (!trimmed) {
+                resultsEl.classList.add('hidden');
+                resultsEl.innerHTML = '';
+                return;
+            }
+
+            resultsEl.classList.remove('hidden');
+            resultsEl.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">지역을 검색하는 중...</div>';
+
+            try {
+                const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(trimmed)}&count=10&language=ko&format=json&countryCode=KR`;
+                const res = await fetch(url);
+                if (!res.ok) throw new Error('지역 검색 실패');
+                const data = await res.json();
+                const items = Array.isArray(data.results)
+                    ? data.results.filter((item) => item.country_code === 'KR')
+                    : [];
+
+                if (!items.length) {
+                    resultsEl.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">일치하는 대한민국 지역이 없습니다.</div>';
+                    return;
+                }
+
+                resultsEl.innerHTML = items.map((item) => {
+                    const labelParts = [item.name, item.admin1, item.country].filter(Boolean);
+                    const fullName = labelParts.join(' ');
+                    return `
+                        <button type="button" data-lat="${item.latitude}" data-lon="${item.longitude}" data-name="${escapeHtml(fullName)}" class="region-result-btn w-full px-3 py-2 text-left text-xs hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer">
+                            <span class="text-slate-100 font-medium">${escapeHtml(fullName)}</span>
+                            <span class="text-[11px] text-slate-400 shrink-0">${Number(item.latitude).toFixed(2)}, ${Number(item.longitude).toFixed(2)}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                resultsEl.querySelectorAll('.region-result-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const lat = Number(btn.dataset.lat);
+                        const lon = Number(btn.dataset.lon);
+                        const name = btn.dataset.name;
+                        draftLocation = { lat, lon, name };
+                        updateRegionDraftUI();
+                        resultsEl.classList.add('hidden');
+                    });
+                });
+            } catch (err) {
+                console.error('지역 검색 오류:', err);
+                resultsEl.innerHTML = '<div class="px-3 py-2 text-xs text-rose-300">검색 중 오류가 발생했습니다.</div>';
+            }
+        }
+
+        function updateRegionDraftUI() {
+            const nameEl = document.getElementById('pickedLocationName');
+            const coordsEl = document.getElementById('pickedCoords');
+            if (nameEl) nameEl.textContent = draftLocation.name || '선택한 지역';
+            if (coordsEl) {
+                coordsEl.textContent = `위도 ${Number(draftLocation.lat).toFixed(4)}, 경도 ${Number(draftLocation.lon).toFixed(4)}`;
+            }
+        }
+
+        function openRegionModal() {
+            draftLocation = {
+                lat: currentWeather.lat,
+                lon: currentWeather.lon,
+                name: currentWeather.locationName
+            };
+            updateRegionDraftUI();
+
+            const modal = document.getElementById('regionModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeRegionModal() {
+            const modal = document.getElementById('regionModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function resetForm() {
+            document.getElementById('editDocId').value = '';
+            document.getElementById('formTitle').textContent = '수조 데이터 기록';
+            document.getElementById('btnSubmitLog').textContent = '기록 저장';
+            document.getElementById('btnCancelEdit').classList.add('hidden');
+            document.getElementById('inputTemp').value = '';
+            document.getElementById('inputPh').value = '';
+            document.getElementById('inputTds').value = '';
+            document.getElementById('inputNote').value = '';
+            document.getElementById('inputDate').value = selectedDateStr || getTodayStr();
+        }
+
+        window.startEditRecord = function(id) {
+            const item = allLogs.find((l) => l.id === id);
+            if (!item) return;
+            document.getElementById('editDocId').value = item.id;
+            document.getElementById('inputDate').value = item.date;
+            document.getElementById('inputTemp').value = item.temp;
+            document.getElementById('inputPh').value = item.ph;
+            document.getElementById('inputTds').value = item.tds;
+            document.getElementById('inputNote').value = item.note || '';
+            document.getElementById('formTitle').textContent = '기록 수정';
+            document.getElementById('btnSubmitLog').textContent = '수정 완료';
+            document.getElementById('btnCancelEdit').classList.remove('hidden');
+        };
+
+        window.deleteRecord = async function(id) {
+            const ok = await askConfirm('기록 삭제', '이 수조 기록을 정말 삭제하시겠습니까? 삭제된 데이터는 복구할 수 없습니다.');
+            if (!ok) return;
+
+            const previousLogsBackup = [...allLogs];
+            allLogs = allLogs.filter((l) => l.id !== id);
+            rebuildIndexAndSort();
+            saveLogsToCache();
+            renderAll();
+            showToast('기록이 삭제되었습니다.');
+
+            if (db && currentUser && firebaseModules) {
+                pendingOps++;
+                setSyncStatus('syncing', '동기화 중...');
+                const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', id);
+                firebaseModules.deleteDoc(docRef)
+                    .then(() => {
+                        pendingOps = Math.max(0, pendingOps - 1);
+                        if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
+                    })
+                    .catch((err) => {
+                        console.error(err);
+                        pendingOps = Math.max(0, pendingOps - 1);
+                        allLogs = previousLogsBackup;
+                        rebuildIndexAndSort();
+                        saveLogsToCache();
+                        renderAll();
+                        setSyncStatus('error', '동기화 실패');
+                        showToast('삭제 동기화에 실패하여 복원되었습니다.', 'error');
+                    });
+            } else {
+                setSyncStatus('offline', '오프라인 저장됨');
+            }
+        };
+
+        function renderStats() {
+            const total = allLogs.length;
+            document.getElementById('statTotalLogs').textContent = String(total);
+            if (!total) {
+                document.getElementById('statAvgTemp').textContent = '--°C';
+                document.getElementById('statAvgPh').textContent = '--';
+                return;
+            }
+            const avgTemp = allLogs.reduce((acc, r) => acc + Number(r.temp || 0), 0) / total;
+            const avgPh = allLogs.reduce((acc, r) => acc + Number(r.ph || 0), 0) / total;
+            document.getElementById('statAvgTemp').textContent = `${avgTemp.toFixed(1)}°C`;
+            document.getElementById('statAvgPh').textContent = avgPh.toFixed(2);
+        }
+
+        function getMondayStartDate(dateObj) {
+            const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+            const day = d.getDay(); // 0 (Sun) - 6 (Sat)
+            const diffToMonday = day === 0 ? -6 : 1 - day;
+            d.setDate(d.getDate() + diffToMonday);
+            return d;
+        }
+
+        function averageValues(values) {
+            if (!values.length) return null;
+            const sum = values.reduce((acc, v) => acc + v, 0);
+            const avg = sum / values.length;
+            return currentMetric === 'tds' ? Math.round(avg) : Number(avg.toFixed(currentMetric === 'ph' ? 2 : 1));
+        }
+
+        function buildChartSeries() {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const labelMap = { temp: '수온 (°C)', ph: 'pH', tds: 'TDS (ppm)' };
+
+            if (currentPeriodRange === 'week') {
+                // 이번주: 월요일~일요일 일별 기록
+                const weekStart = getMondayStartDate(today);
+                const labels = [];
+                const values = [];
+                const weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
+
+                for (let i = 0; i < 7; i++) {
+                    const dayDate = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+                    const dateStr = formatLocalDateStr(dayDate);
+                    const dayLogs = recordsByDate.get(dateStr) || [];
+                    const nums = dayLogs.map((r) => Number(r[currentMetric])).filter((n) => Number.isFinite(n));
+                    labels.push(`${dayDate.getMonth() + 1}/${dayDate.getDate()}(${weekdayNames[i]})`);
+                    values.push(averageValues(nums));
+                }
+
+                return { label: `${labelMap[currentMetric]} · 이번주`, labels, values };
+            }
+
+            if (currentPeriodRange === 'month') {
+                // 이번달: 1주일(7일) 단위 평균 집계
+                const year = today.getFullYear();
+                const month = today.getMonth();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const labels = [];
+                const values = [];
+
+                for (let startDay = 1; startDay <= daysInMonth; startDay += 7) {
+                    const endDay = Math.min(daysInMonth, startDay + 6);
+                    const weekIndex = Math.floor((startDay - 1) / 7) + 1;
+                    const nums = [];
+
+                    for (let d = startDay; d <= endDay; d++) {
+                        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                        const dayLogs = recordsByDate.get(dateStr) || [];
+                        for (const r of dayLogs) {
+                            const num = Number(r[currentMetric]);
+                            if (Number.isFinite(num)) nums.push(num);
+                        }
+                    }
+
+                    labels.push(`${weekIndex}주차 (${month + 1}/${startDay}~${endDay})`);
+                    values.push(averageValues(nums));
+                }
+
+                return { label: `${labelMap[currentMetric]} · 이번달(주간)`, labels, values };
+            }
+
+            // 올해: 1월~12월 월간 평균 집계
+            const year = today.getFullYear();
+            const labels = [];
+            const values = [];
+            const buckets = Array.from({ length: 12 }, () => []);
+
+            for (const r of allLogs) {
+                const dt = parseLocalDate(r.date);
+                if (!dt || dt.getFullYear() !== year) continue;
+                const num = Number(r[currentMetric]);
+                if (Number.isFinite(num)) buckets[dt.getMonth()].push(num);
+            }
+
+            for (let m = 0; m < 12; m++) {
+                labels.push(`${m + 1}월`);
+                values.push(averageValues(buckets[m]));
+            }
+
+            return { label: `${labelMap[currentMetric]} · ${year}년(월간)`, labels, values };
+        }
+
+        function renderChart() {
+            const canvas = document.getElementById('waterChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+
+            const series = buildChartSeries();
+
+            if (waterChart) waterChart.destroy();
+            waterChart = new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: series.labels,
+                    datasets: [{
+                        label: series.label,
+                        data: series.values,
+                        borderColor: '#38bdf8',
+                        backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                        spanGaps: true,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#cbd5e1' } } },
+                    scales: {
+                        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } },
+                        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } }
+                    }
+                }
+            });
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            const label = document.getElementById('calendarMonthLabel');
+            const year = calendarViewDate.getFullYear();
+            const month = calendarViewDate.getMonth();
+            label.textContent = `${year}년 ${month + 1}월`;
+
+            const todayStr = getTodayStr();
+            const firstDayOfWeek = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            let html = '';
+            for (let i = 0; i < firstDayOfWeek; i++) {
+                html += '<div class="h-14 sm:h-16 bg-slate-950/40 rounded-lg"></div>';
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const mStr = String(month + 1).padStart(2, '0');
+                const dStr = String(day).padStart(2, '0');
+                const fullDateStr = `${year}-${mStr}-${dStr}`;
+                const isToday = fullDateStr === todayStr;
+                const isSelected = fullDateStr === selectedDateStr;
+                const count = recordsByDate.get(fullDateStr)?.length || 0;
+
+                const borderClass = isSelected
+                    ? 'border-sky-400 bg-sky-500/15'
+                    : isToday
+                        ? 'border-emerald-400/60 bg-slate-950'
+                        : 'border-white/10 bg-slate-950/70 hover:border-white/25';
+
+                html += `
+                    <button type="button" data-date="${fullDateStr}" class="cal-day h-14 sm:h-16 rounded-lg border p-1.5 text-left flex flex-col justify-between transition cursor-pointer ${borderClass}">
+                        <span class="text-xs font-semibold ${isToday ? 'text-emerald-300' : 'text-slate-200'}">${day}</span>
+                        ${count > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 self-start">${count}건</span>` : '<span></span>'}
+                    </button>
+                `;
+            }
+
+            grid.innerHTML = html;
+            grid.querySelectorAll('.cal-day').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    selectedDateStr = btn.dataset.date;
+                    document.getElementById('inputDate').value = selectedDateStr;
+                    renderCalendar();
+                    renderSelectedDateDetails();
+                });
+            });
+        }
+
+        function renderRecordCard(item) {
+            return `
+                <div class="rounded-xl bg-slate-950 border border-white/10 p-3.5 space-y-2">
+                    <div class="flex items-center justify-between text-xs text-slate-400">
+                        <span class="font-medium text-slate-200">${escapeHtml(item.date)}</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="startEditRecord('${escapeHtml(item.id)}')" class="text-sky-300 hover:underline cursor-pointer">수정</button>
+                            <button type="button" onclick="deleteRecord('${escapeHtml(item.id)}')" class="text-rose-300 hover:underline cursor-pointer">삭제</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">수온 ${escapeHtml(item.temp)}°C</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">pH ${escapeHtml(item.ph)}</span>
+                        <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">TDS ${escapeHtml(item.tds)}ppm</span>
+                    </div>
+                    ${item.note ? `<p class="text-xs text-slate-300">${escapeHtml(item.note)}</p>` : ''}
+                    ${item.weather ? `<p class="text-[11px] text-slate-500">${escapeHtml(item.weather)}</p>` : ''}
+                </div>
+            `;
+        }
+
+        function renderSelectedDateDetails() {
+            const heading = document.getElementById('selectedDateHeading');
+            const container = document.getElementById('selectedDateRecords');
+            if (!selectedDateStr) {
+                heading.textContent = '날짜를 선택하세요';
+                container.innerHTML = '';
+                return;
+            }
+            heading.textContent = formatKoreanDate(selectedDateStr);
+            const dayLogs = recordsByDate.get(selectedDateStr) || [];
+            if (!dayLogs.length) {
+                container.innerHTML = '<p class="text-xs text-slate-400">이 날짜에 등록된 수조 기록이 없습니다.</p>';
+                return;
+            }
+            container.innerHTML = dayLogs.map(renderRecordCard).join('');
+        }
+
+        function renderSearchResults() {
+            const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+            const container = document.getElementById('searchResults');
+            const matches = q
+                ? allLogs.filter((r) =>
+                    String(r.date || '').toLowerCase().includes(q) ||
+                    String(r.note || '').toLowerCase().includes(q) ||
+                    String(r.weather || '').toLowerCase().includes(q))
+                : allLogs.slice(0, 20);
+            container.innerHTML = matches.length
+                ? matches.map(renderRecordCard).join('')
+                : '<p class="text-xs text-slate-400">검색 결과가 없습니다.</p>';
+        }
+
+        function renderAll() {
+            renderStats();
+            renderChart();
+            renderCalendar();
+            renderSelectedDateDetails();
+            if (activeHistoryView === 'search') renderSearchResults();
+            refreshIcons();
+        }
+
+        // Event bindings
+        document.getElementById('btnGoogleAuth').addEventListener('click', handleGoogleAuthClick);
+        document.getElementById('btnChangeRegion').addEventListener('click', openRegionModal);
+        document.getElementById('btnCloseRegionModal').addEventListener('click', closeRegionModal);
+        document.getElementById('btnCancelRegion').addEventListener('click', closeRegionModal);
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const [latStr, lonStr, name] = (btn.dataset.preset || '').split(',');
+                const lat = Number(latStr);
+                const lon = Number(lonStr);
+                if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+                draftLocation = { lat, lon, name: name || '선택한 지역' };
+                updateRegionDraftUI();
+            });
+        });
+
+        document.getElementById('btnSearchRegion').addEventListener('click', () => {
+            searchRegionsByName(document.getElementById('regionSearchInput').value);
+        });
+
+        document.getElementById('regionSearchInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                searchRegionsByName(e.target.value);
+            }
+        });
+
+        document.getElementById('btnApplyRegion').addEventListener('click', async () => {
+            const { lat, lon, name } = draftLocation;
+            saveLocation(lat, lon, name);
+            closeRegionModal();
+            await fetchWeather(lat, lon, name, true);
+            showToast(`${name} 날씨로 변경되었습니다.`);
+        });
+
+        document.getElementById('btnRefreshWeather').addEventListener('click', () => {
+            fetchWeather(currentWeather.lat, currentWeather.lon, currentWeather.locationName, true);
+            showToast('날씨 정보를 새로고침했습니다.');
+        });
+
+        document.getElementById('btnCancelEdit').addEventListener('click', resetForm);
+
+        document.querySelectorAll('.metric-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                currentMetric = btn.dataset.metric;
+                document.querySelectorAll('.metric-btn').forEach((b) => {
+                    b.className = b === btn
+                        ? 'metric-btn px-3 py-1 rounded-lg text-xs font-medium bg-sky-500 text-slate-950 cursor-pointer'
+                        : 'metric-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer';
+                });
+                renderChart();
+            });
+        });
+
+        document.querySelectorAll('.period-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                currentPeriodRange = btn.dataset.period;
+                document.querySelectorAll('.period-btn').forEach((b) => {
+                    b.className = b === btn
+                        ? 'period-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-white/15 text-white cursor-pointer'
+                        : 'period-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white cursor-pointer';
+                });
+                renderChart();
+            });
+        });
+
+        document.getElementById('tabCalendar').addEventListener('click', () => {
+            activeHistoryView = 'calendar';
+            document.getElementById('calendarView').classList.remove('hidden');
+            document.getElementById('calendarNav').classList.remove('hidden');
+            document.getElementById('searchView').classList.add('hidden');
+            document.getElementById('tabCalendar').className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 text-white cursor-pointer';
+            document.getElementById('tabSearch').className = 'px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer';
+        });
+
+        document.getElementById('tabSearch').addEventListener('click', () => {
+            activeHistoryView = 'search';
+            document.getElementById('calendarView').classList.add('hidden');
+            document.getElementById('calendarNav').classList.add('hidden');
+            document.getElementById('searchView').classList.remove('hidden');
+            document.getElementById('tabSearch').className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 text-white cursor-pointer';
+            document.getElementById('tabCalendar').className = 'px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer';
+            renderSearchResults();
+        });
+
+        document.getElementById('searchInput').addEventListener('input', renderSearchResults);
+
+        document.getElementById('btnPrevMonth').addEventListener('click', () => {
+            calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() - 1, 1);
+            renderCalendar();
+        });
+
+        document.getElementById('btnNextMonth').addEventListener('click', () => {
+            calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() + 1, 1);
+            renderCalendar();
+        });
+
+        document.getElementById('logForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const editId = document.getElementById('editDocId').value;
+            const date = document.getElementById('inputDate').value;
+            const temp = parseFloat(document.getElementById('inputTemp').value);
+            const ph = parseFloat(document.getElementById('inputPh').value);
+            const tds = parseInt(document.getElementById('inputTds').value, 10);
+            const note = document.getElementById('inputNote').value.trim();
+
+            const weatherSummary = currentWeather.temp !== null
+                ? `${currentWeather.condition}, ${currentWeather.temp}°C, 습도 ${currentWeather.humidity}%`
+                : '날씨 정보 없음';
+
+            const previousLogsBackup = [...allLogs];
+            const previousSelectedDate = selectedDateStr;
+
+            if (editId) {
+                const idx = allLogs.findIndex((l) => l.id === editId);
+                if (idx === -1) return;
+                const updatedFields = { date, temp, ph, tds, note, updatedAt: Date.now() };
+                allLogs[idx] = { ...allLogs[idx], ...updatedFields };
+                rebuildIndexAndSort();
+                saveLogsToCache();
+                renderAll();
+                resetForm();
+                showToast('기록이 즉시 수정되었습니다.');
+
+                if (db && currentUser && firebaseModules) {
+                    pendingOps++;
+                    setSyncStatus('syncing', '동기화 중...');
+                    const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', editId);
+                    firebaseModules.updateDoc(docRef, updatedFields)
+                        .then(() => {
+                            pendingOps = Math.max(0, pendingOps - 1);
+                            if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
+                        })
+                        .catch((err) => {
+                            console.error(err);
+                            pendingOps = Math.max(0, pendingOps - 1);
+                            allLogs = previousLogsBackup;
+                            rebuildIndexAndSort();
+                            saveLogsToCache();
+                            renderAll();
+                            setSyncStatus('error', '동기화 실패');
+                            showToast('클라우드 수정 실패로 이전 상태로 복원되었습니다.', 'error');
+                        });
+                } else {
+                    setSyncStatus('offline', '오프라인 저장됨');
+                }
+            } else {
+                const colRef = getLogsCollection();
+                const tempId = colRef && firebaseModules ? firebaseModules.doc(colRef).id : `local_${Date.now()}`;
+                const newDocData = {
+                    date, temp, ph, tds, note,
+                    weather: weatherSummary,
+                    location: currentWeather.locationName,
+                    createdAt: Date.now(),
+                    updatedAt: Date.now()
+                };
+                allLogs.unshift({ id: tempId, ...newDocData });
+                selectedDateStr = date;
+                rebuildIndexAndSort();
+                saveLogsToCache();
+                renderAll();
+                resetForm();
+                showToast('수조 데이터가 즉시 저장되었습니다!');
+
+                if (colRef && currentUser && firebaseModules) {
+                    pendingOps++;
+                    setSyncStatus('syncing', '동기화 중...');
+                    const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', tempId);
+                    firebaseModules.setDoc(docRef, newDocData)
+                        .then(() => {
+                            pendingOps = Math.max(0, pendingOps - 1);
+                            if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
+                        })
+                        .catch((err) => {
+                            console.error(err);
+                            pendingOps = Math.max(0, pendingOps - 1);
+                            allLogs = previousLogsBackup;
+                            selectedDateStr = previousSelectedDate;
+                            rebuildIndexAndSort();
+                            saveLogsToCache();
+                            renderAll();
+                            setSyncStatus('error', '동기화 실패');
+                            showToast('클라우드 저장 실패로 되돌려졌습니다.', 'error');
+                        });
+                } else {
+                    setSyncStatus('offline', '오프라인 저장됨');
+                }
+            }
+        });
+
+        // Initial Boot
+        try {
+            selectedDateStr = getTodayStr();
+            const inputDateEl = document.getElementById('inputDate');
+            if (inputDateEl) inputDateEl.value = selectedDateStr;
+
+            loadSavedLocation();
+            const hasCache = loadLogsFromCache();
+            setSyncStatus(hasCache ? 'syncing' : 'offline', hasCache ? '로컬 데이터 로드됨' : '오프라인 저장됨');
+            renderAll();
+
+            fetchWeather(currentWeather.lat, currentWeather.lon, currentWeather.locationName);
+            initFirebase();
+
+            if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js').catch((err) => {
+                        console.warn('서비스 워커 등록 실패:', err);
+                    });
+                });
+            }
+        } catch (bootErr) {
+            console.error('초기화 중 오류 발생:', bootErr);
+            setSyncStatus('error', '초기화 오류');
+        }
+    </script>
+</body>
+</html>
