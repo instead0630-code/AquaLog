@@ -8,12 +8,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="AquaLog" />
-    <link rel="manifest" href="./manifest.json" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="apple-touch-icon" href="./icon.svg" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body {
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+    </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
     <!-- Header -->
@@ -29,15 +31,10 @@
                 </div>
             </div>
 
-            <div class="flex items-center space-x-2 sm:space-x-3">
-                <div id="authStatusBadge" class="flex items-center gap-1.5 text-xs bg-white/10 px-3 py-1.5 rounded-full border border-white/15 transition-all">
-                    <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                    <span id="authStatusText">연결 준비 중...</span>
-                </div>
-                <button id="btnGoogleAuth" type="button" class="text-xs font-medium bg-white/10 hover:bg-white/20 text-slate-100 border border-white/15 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
-                    <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
-                    <span id="btnGoogleAuthText">Google 로그인</span>
-                </button>
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <span class="text-xs bg-white/10 text-slate-300 px-3 py-1.5 rounded-full border border-white/15">
+                    로컬 저장 모드
+                </span>
                 <button id="btnChangeRegion" type="button" class="text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-400/30 px-3 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
                     <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
                     <span>지역 변경</span>
@@ -47,6 +44,36 @@
     </header>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <!-- Tank Selector Bar (Max 5 Tanks) -->
+        <section class="bg-slate-900 border border-white/10 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2" id="tankTabs"></div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="tankCountLabel" class="text-xs text-slate-400">1 / 5 수조</span>
+                    <button id="btnEditTank" type="button" class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                        <span>수조 설정</span>
+                    </button>
+                    <button id="btnDeleteTank" type="button" class="text-xs bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/30 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>수조 삭제</span>
+                    </button>
+                    <button id="btnAddTank" type="button" class="text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>수조 추가</span>
+                    </button>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs text-slate-400">
+                <div class="flex items-center gap-2">
+                    <span>선택된 수조:</span>
+                    <strong id="activeTankSummaryName" class="text-slate-100 font-semibold">1번 수조</strong>
+                    <span id="activeTankTypeBadge" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">담수</span>
+                </div>
+                <span id="activeTankGuidance">담수 권장 범위 참고 · pH 6.5~7.5, TDS 100~300 ppm</span>
+            </div>
+        </section>
+
         <!-- Weather & Summary Strip -->
         <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div class="lg:col-span-2 bg-slate-900 border border-white/10 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
@@ -87,8 +114,11 @@
         <!-- Form + Chart -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form id="logForm" class="lg:col-span-5 bg-slate-900 border border-white/10 rounded-2xl p-5 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h2 id="formTitle" class="text-base font-semibold">수조 데이터 기록</h2>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h2 id="formTitle" class="text-base font-semibold">수조 데이터 기록</h2>
+                        <span id="formTankTypeTag" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">담수</span>
+                    </div>
                     <button id="btnCancelEdit" type="button" class="hidden text-xs text-slate-400 hover:text-white cursor-pointer">수정 취소</button>
                 </div>
                 <input type="hidden" id="editDocId" value="" />
@@ -176,6 +206,43 @@
         </section>
     </main>
 
+    <!-- Tank Modal (Add / Edit Name & Type) -->
+    <div id="tankModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+        <form id="tankForm" class="w-full max-w-sm rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h4 id="tankModalTitle" class="text-base font-semibold">수조 추가</h4>
+                <button id="btnCloseTankModal" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <label class="block text-xs text-slate-300 space-y-1">
+                <span>수조 이름</span>
+                <input id="tankNameInput" type="text" maxlength="24" required placeholder="예: 2번 수조 (구피항)" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+            </label>
+
+            <div class="space-y-1.5">
+                <span class="block text-xs text-slate-300">수조 종류</span>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="tankTypeFresh" type="button" data-tank-type="fresh" class="tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-emerald-500/20 text-emerald-200 border-emerald-400/50">
+                        <i data-lucide="sprout" class="w-3.5 h-3.5"></i>
+                        <span>담수</span>
+                    </button>
+                    <button id="tankTypeMarine" type="button" data-tank-type="marine" class="tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-slate-950 text-slate-300 border-white/15 hover:border-white/30">
+                        <i data-lucide="waves" class="w-3.5 h-3.5"></i>
+                        <span>해수</span>
+                    </button>
+                </div>
+                <input type="hidden" id="tankTypeInput" value="fresh" />
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+                <button id="btnCancelTankModal" type="button" class="px-4 py-2 rounded-xl text-xs bg-white/10 hover:bg-white/20 cursor-pointer">취소</button>
+                <button id="btnSubmitTankModal" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer">저장</button>
+            </div>
+        </form>
+    </div>
+
     <!-- Region Picker Modal -->
     <div id="regionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
         <div class="w-full max-w-2xl rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4">
@@ -201,10 +268,9 @@
                 <button type="button" data-preset="33.4996,126.5312,제주특별자치도" class="preset-btn px-2.5 py-1 rounded-lg text-xs bg-white/10 hover:bg-white/20 cursor-pointer">제주</button>
             </div>
 
-            <!-- API 키 없이 지역명으로 검색해 좌표·날씨를 불러오는 검색 바 -->
             <div class="space-y-2">
                 <div class="flex gap-2">
-                    <input id="regionSearchInput" type="search" placeholder="지역명 검색" class="flex-1 rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+                    <input id="regionSearchInput" type="search" placeholder="지역명 검색 (예: 파주, 수원, 부산)" class="flex-1 rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
                     <button id="btnSearchRegion" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/30 cursor-pointer">검색</button>
                 </div>
                 <div id="regionSearchResults" class="hidden max-h-36 overflow-y-auto rounded-xl border border-white/10 bg-slate-950 divide-y divide-white/5"></div>
@@ -238,25 +304,41 @@
     <!-- Toast -->
     <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
 
-    <script type="module">
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'aqualog-default';
+    <script>
+        const MAX_TANKS = 5;
         const STORAGE_KEYS = {
-            LOGS: 'aqualog_logs_v1',
+            TANKS_V2: 'aqualog_tanks_v2',
+            TANKS_V1: 'aqualog_tanks_v1',
+            ACTIVE_TANK_V2: 'aqualog_active_tank_v2',
+            ACTIVE_TANK_V1: 'aqualog_active_tank_v1',
+            LOGS_V2: 'aqualog_logs_v2',
+            LOGS_V1: 'aqualog_logs_v1',
             LOCATION: 'aqualog_location_v1',
             WEATHER_PREFIX: 'aqualog_weather_v1_'
         };
         const WEATHER_CACHE_TTL_MS = 30 * 60 * 1000;
 
-        let firebaseModules = null;
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let unsubscribeLogs = null;
-        let pendingOps = 0;
+        const TANK_TYPE_META = {
+            fresh: {
+                label: '담수',
+                badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+                guidance: '담수 권장 범위 참고 · pH 6.5~7.5, TDS 100~300 ppm',
+                placeholders: { temp: '24.5', ph: '6.80', tds: '150' }
+            },
+            marine: {
+                label: '해수',
+                badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
+                guidance: '해수 권장 범위 참고 · 수온 24~26°C, pH 8.1~8.4',
+                placeholders: { temp: '25.0', ph: '8.20', tds: '35000' }
+            }
+        };
 
-        let allLogs = [];
+        let tanks = [];
+        let activeTankId = 'tank_1';
+        let logsByTank = {};
+        let tankModalMode = 'add'; // 'add' | 'edit'
+
         const recordsByDate = new Map();
-
         let selectedDateStr = '';
         let calendarViewDate = new Date();
         let currentMetric = 'temp';
@@ -281,154 +363,8 @@
             name: currentWeather.locationName
         };
 
-        function updateAuthUI() {
-            const btnText = document.getElementById('btnGoogleAuthText');
-            const btn = document.getElementById('btnGoogleAuth');
-            if (!btn || !btnText) return;
-
-            const isSignedInWithGoogle = Boolean(currentUser && !currentUser.isAnonymous);
-            if (isSignedInWithGoogle) {
-                btnText.textContent = currentUser.displayName ? `${currentUser.displayName} (로그아웃)` : '로그아웃';
-                btn.classList.remove('bg-white/10', 'hover:bg-white/20', 'border-white/15');
-                btn.classList.add('bg-emerald-500/15', 'hover:bg-emerald-500/25', 'border-emerald-400/30', 'text-emerald-200');
-            } else {
-                btnText.textContent = 'Google 로그인';
-                btn.classList.add('bg-white/10', 'hover:bg-white/20', 'border-white/15');
-                btn.classList.remove('bg-emerald-500/15', 'hover:bg-emerald-500/25', 'border-emerald-400/30', 'text-emerald-200');
-            }
-        }
-
-        async function handleGoogleAuthClick() {
-            if (!auth || !firebaseModules) {
-                showToast('클라우드 설정이 연결되지 않았습니다.', 'error');
-                return;
-            }
-
-            const isSignedInWithGoogle = Boolean(currentUser && !currentUser.isAnonymous);
-            if (isSignedInWithGoogle) {
-                const ok = await askConfirm('로그아웃', 'Google 계정에서 로그아웃하시겠습니까? 다시 로그인하면 클라우드 기록을 불러올 수 있습니다.');
-                if (!ok) return;
-                try {
-                    await firebaseModules.signOut(auth);
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await firebaseModules.signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await firebaseModules.signInAnonymously(auth);
-                    }
-                    showToast('로그아웃되었습니다.');
-                } catch (err) {
-                    console.error('로그아웃 오류:', err);
-                    showToast('로그아웃에 실패했습니다.', 'error');
-                }
-                return;
-            }
-
-            try {
-                const provider = new firebaseModules.GoogleAuthProvider();
-                const result = await firebaseModules.signInWithPopup(auth, provider);
-                currentUser = result.user;
-                updateAuthUI();
-                showToast(`${currentUser.displayName || 'Google'} 계정으로 연동되었습니다!`);
-            } catch (err) {
-                console.error('Google 로그인 오류:', err);
-                showToast('Google 로그인에 실패했습니다. 팝업 차단 여부를 확인해 주세요.', 'error');
-            }
-        }
-
-        async function initFirebase() {
-            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-            if (!firebaseConfig) {
-                setSyncStatus('offline', '오프라인 저장됨');
-                updateAuthUI();
-                return;
-            }
-
-            setSyncStatus('syncing', '클라우드 연결 중...');
-            const fallbackTimer = setTimeout(() => {
-                if (!currentUser) setSyncStatus('offline', '오프라인 저장됨');
-            }, 3000);
-
-            try {
-                const [appMod, authMod, fsMod] = await Promise.all([
-                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
-                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
-                    import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
-                ]);
-                firebaseModules = { ...appMod, ...authMod, ...fsMod };
-
-                const app = firebaseModules.initializeApp(firebaseConfig);
-                db = firebaseModules.getFirestore(app);
-                auth = firebaseModules.getAuth(app);
-
-                try {
-                    await firebaseModules.enableIndexedDbPersistence(db);
-                } catch (persistErr) {
-                    console.info('오프라인 퍼시스턴스 건너뜀:', persistErr.code);
-                }
-
-                firebaseModules.onAuthStateChanged(auth, (user) => {
-                    currentUser = user;
-                    updateAuthUI();
-                    if (user) {
-                        subscribeToLogs();
-                    }
-                });
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await firebaseModules.signInWithCustomToken(auth, __initial_auth_token);
-                } else if (!auth.currentUser) {
-                    await firebaseModules.signInAnonymously(auth);
-                }
-
-                currentUser = auth.currentUser;
-                clearTimeout(fallbackTimer);
-                updateAuthUI();
-            } catch (error) {
-                clearTimeout(fallbackTimer);
-                console.error('Firebase init error:', error);
-                setSyncStatus('offline', '오프라인 저장됨');
-                updateAuthUI();
-            }
-        }
-
-        function getLogsCollection() {
-            if (!db || !currentUser || !firebaseModules) return null;
-            return firebaseModules.collection(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs');
-        }
-
-        function subscribeToLogs() {
-            if (typeof unsubscribeLogs === 'function') {
-                unsubscribeLogs();
-                unsubscribeLogs = null;
-            }
-            const colRef = getLogsCollection();
-            if (!colRef || !firebaseModules) return;
-
-            unsubscribeLogs = firebaseModules.onSnapshot(colRef, { includeMetadataChanges: true }, (snapshot) => {
-                if (pendingOps > 0 && snapshot.metadata.fromCache) return;
-
-                const cloudLogs = [];
-                snapshot.forEach((docSnap) => {
-                    cloudLogs.push({ id: docSnap.id, ...docSnap.data() });
-                });
-
-                allLogs = cloudLogs;
-                rebuildIndexAndSort();
-                saveLogsToCache();
-                renderAll();
-
-                if (pendingOps === 0) {
-                    if (snapshot.metadata.fromCache && !navigator.onLine) {
-                        setSyncStatus('offline', '오프라인 저장됨');
-                    } else {
-                        setSyncStatus('synced', currentUser && !currentUser.isAnonymous ? '클라우드 동기화됨 ✓' : '동기화됨 ✓');
-                    }
-                }
-            }, (error) => {
-                console.error('Firestore 구독 오류:', error);
-                setSyncStatus('error', '동기화 오류');
-            });
-            return unsubscribeLogs;
+        function normalizeTankType(type) {
+            return type === 'marine' ? 'marine' : 'fresh';
         }
 
         function refreshIcons() {
@@ -515,27 +451,26 @@
             });
         }
 
-        function setSyncStatus(state, text) {
-            const dot = document.getElementById('syncDot');
-            const label = document.getElementById('authStatusText');
-            if (label && text) label.textContent = text;
-            if (!dot) return;
+        function getActiveTank() {
+            return tanks.find((t) => t.id === activeTankId) || tanks[0] || { id: 'tank_1', name: '1번 수조', type: 'fresh' };
+        }
 
-            dot.classList.remove('bg-amber-400', 'bg-emerald-400', 'bg-sky-400', 'bg-rose-400', 'animate-pulse');
-            if (state === 'synced') dot.classList.add('bg-emerald-400');
-            else if (state === 'syncing') dot.classList.add('bg-amber-400', 'animate-pulse');
-            else if (state === 'offline') dot.classList.add('bg-sky-400');
-            else if (state === 'error') dot.classList.add('bg-rose-400');
-            else dot.classList.add('bg-slate-400');
+        function getActiveTankLogs() {
+            return Array.isArray(logsByTank[activeTankId]) ? logsByTank[activeTankId] : [];
         }
 
         function rebuildIndexAndSort() {
-            allLogs.sort((a, b) => {
-                if (a.date !== b.date) return b.date.localeCompare(a.date);
-                return (b.createdAt || 0) - (a.createdAt || 0);
-            });
+            for (const tank of tanks) {
+                const list = Array.isArray(logsByTank[tank.id]) ? [...logsByTank[tank.id]] : [];
+                list.sort((a, b) => {
+                    if (a.date !== b.date) return b.date.localeCompare(a.date);
+                    return (b.createdAt || 0) - (a.createdAt || 0);
+                });
+                logsByTank[tank.id] = list;
+            }
+
             recordsByDate.clear();
-            for (const item of allLogs) {
+            for (const item of getActiveTankLogs()) {
                 if (!item.date) continue;
                 let bucket = recordsByDate.get(item.date);
                 if (!bucket) {
@@ -546,28 +481,169 @@
             }
         }
 
-        function saveLogsToCache() {
+        function saveStateToStorage() {
             try {
-                localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(allLogs));
+                localStorage.setItem(STORAGE_KEYS.TANKS_V2, JSON.stringify(tanks));
+                localStorage.setItem(STORAGE_KEYS.ACTIVE_TANK_V2, activeTankId);
+                localStorage.setItem(STORAGE_KEYS.LOGS_V2, JSON.stringify(logsByTank));
             } catch (e) {
-                console.warn('로컬 캐시 저장 실패:', e);
+                console.warn('로컬 저장 실패:', e);
             }
         }
 
-        function loadLogsFromCache() {
+        function loadTanksAndLogs() {
+            const defaultTanks = [{ id: 'tank_1', name: '1번 수조', type: 'fresh' }];
             try {
-                const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
-                if (!raw) return false;
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) {
-                    allLogs = parsed;
-                    rebuildIndexAndSort();
-                    return true;
+                const rawV2 = localStorage.getItem(STORAGE_KEYS.TANKS_V2);
+                const rawV1 = localStorage.getItem(STORAGE_KEYS.TANKS_V1);
+                const parsed = JSON.parse(rawV2 || rawV1 || 'null');
+                if (Array.isArray(parsed) && parsed.length) {
+                    tanks = parsed.slice(0, MAX_TANKS).map((t, i) => ({
+                        id: t.id || `tank_${i + 1}`,
+                        name: String(t.name || `${i + 1}번 수조`).trim() || `${i + 1}번 수조`,
+                        type: normalizeTankType(t.type)
+                    }));
+                } else {
+                    tanks = defaultTanks;
                 }
             } catch (e) {
-                console.warn('로컬 캐시 로드 실패:', e);
+                tanks = defaultTanks;
             }
-            return false;
+
+            const savedActive = localStorage.getItem(STORAGE_KEYS.ACTIVE_TANK_V2) || localStorage.getItem(STORAGE_KEYS.ACTIVE_TANK_V1);
+            activeTankId = tanks.some((t) => t.id === savedActive) ? savedActive : tanks[0].id;
+
+            try {
+                const savedV2 = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOGS_V2) || 'null');
+                if (savedV2 && typeof savedV2 === 'object') {
+                    logsByTank = savedV2;
+                } else {
+                    const legacyV1 = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOGS_V1) || 'null');
+                    logsByTank = { [tanks[0].id]: Array.isArray(legacyV1) ? legacyV1 : [] };
+                }
+            } catch (e) {
+                logsByTank = { [tanks[0].id]: [] };
+            }
+
+            for (const tank of tanks) {
+                if (!Array.isArray(logsByTank[tank.id])) logsByTank[tank.id] = [];
+            }
+            rebuildIndexAndSort();
+        }
+
+        function renderTankHeader() {
+            const activeTank = getActiveTank();
+            const meta = TANK_TYPE_META[normalizeTankType(activeTank.type)];
+
+            document.getElementById('activeTankSummaryName').textContent = activeTank.name;
+            const badge = document.getElementById('activeTankTypeBadge');
+            badge.textContent = meta.label;
+            badge.className = `px-2 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeClass}`;
+            document.getElementById('activeTankGuidance').textContent = meta.guidance;
+
+            const formTag = document.getElementById('formTankTypeTag');
+            formTag.textContent = meta.label;
+            formTag.className = `text-[11px] px-2 py-0.5 rounded-full border ${meta.badgeClass}`;
+
+            if (!document.getElementById('editDocId').value) {
+                document.getElementById('formTitle').textContent = `${activeTank.name} 데이터 기록`;
+            }
+            document.getElementById('inputTemp').placeholder = meta.placeholders.temp;
+            document.getElementById('inputPh').placeholder = meta.placeholders.ph;
+            document.getElementById('inputTds').placeholder = meta.placeholders.tds;
+        }
+
+        function renderTankTabs() {
+            const tabsEl = document.getElementById('tankTabs');
+            const countEl = document.getElementById('tankCountLabel');
+            const addBtn = document.getElementById('btnAddTank');
+            const delBtn = document.getElementById('btnDeleteTank');
+
+            countEl.textContent = `${tanks.length} / ${MAX_TANKS} 수조`;
+            addBtn.disabled = tanks.length >= MAX_TANKS;
+            delBtn.disabled = tanks.length <= 1;
+
+            tabsEl.innerHTML = tanks.map((tank) => {
+                const isActive = tank.id === activeTankId;
+                const count = (logsByTank[tank.id] || []).length;
+                const typeMeta = TANK_TYPE_META[normalizeTankType(tank.type)];
+                const cls = isActive
+                    ? 'bg-sky-500 text-slate-950 border-sky-400 font-semibold'
+                    : 'bg-slate-950 text-slate-300 border-white/15 hover:border-white/30 hover:text-white';
+                const typePillCls = isActive
+                    ? 'bg-slate-950/20 text-slate-950'
+                    : (tank.type === 'marine' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-emerald-500/15 text-emerald-300');
+
+                return `
+                    <button type="button" data-tank-id="${escapeHtml(tank.id)}" class="tank-tab px-3.5 py-2 rounded-xl border text-xs transition flex items-center gap-2 cursor-pointer ${cls}">
+                        <span>${escapeHtml(tank.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${typePillCls}">${typeMeta.label}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-white/10 text-slate-400'}">${count}</span>
+                    </button>
+                `;
+            }).join('');
+
+            tabsEl.querySelectorAll('.tank-tab').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    activeTankId = btn.dataset.tankId;
+                    saveStateToStorage();
+                    resetForm();
+                    rebuildIndexAndSort();
+                    renderAll();
+                });
+            });
+
+            renderTankHeader();
+        }
+
+        function setModalTankType(type) {
+            const normalized = normalizeTankType(type);
+            document.getElementById('tankTypeInput').value = normalized;
+
+            const freshBtn = document.getElementById('tankTypeFresh');
+            const marineBtn = document.getElementById('tankTypeMarine');
+
+            freshBtn.className = normalized === 'fresh'
+                ? 'tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                : 'tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-slate-950 text-slate-300 border-white/15 hover:border-white/30';
+
+            marineBtn.className = normalized === 'marine'
+                ? 'tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                : 'tank-type-btn px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-slate-950 text-slate-300 border-white/15 hover:border-white/30';
+        }
+
+        function openTankModal(mode) {
+            tankModalMode = mode;
+            const modal = document.getElementById('tankModal');
+            const title = document.getElementById('tankModalTitle');
+            const input = document.getElementById('tankNameInput');
+            const activeTank = getActiveTank();
+
+            if (mode === 'add') {
+                if (tanks.length >= MAX_TANKS) {
+                    showToast(`수조는 최대 ${MAX_TANKS}개까지만 추가할 수 있습니다.`, 'error');
+                    return;
+                }
+                title.textContent = '새 수조 추가';
+                input.value = `${tanks.length + 1}번 수조`;
+                setModalTankType('fresh');
+            } else {
+                title.textContent = '수조 이름 및 종류 설정';
+                input.value = activeTank.name;
+                setModalTankType(activeTank.type);
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            refreshIcons();
+            input.focus();
+            input.select();
+        }
+
+        function closeTankModal() {
+            const modal = document.getElementById('tankModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
 
         function loadSavedLocation() {
@@ -593,6 +669,7 @@
             }
         }
 
+        // Open-Meteo weather & geocoding
         function getWeatherMeta(code) {
             if (code === 0) return { label: '맑음', icon: 'sun' };
             if (code <= 3) return { label: '구름 조금', icon: 'cloud-sun' };
@@ -703,10 +780,11 @@
 
                 resultsEl.querySelectorAll('.region-result-btn').forEach((btn) => {
                     btn.addEventListener('click', () => {
-                        const lat = Number(btn.dataset.lat);
-                        const lon = Number(btn.dataset.lon);
-                        const name = btn.dataset.name;
-                        draftLocation = { lat, lon, name };
+                        draftLocation = {
+                            lat: Number(btn.dataset.lat),
+                            lon: Number(btn.dataset.lon),
+                            name: btn.dataset.name
+                        };
                         updateRegionDraftUI();
                         resultsEl.classList.add('hidden');
                     });
@@ -733,7 +811,6 @@
                 name: currentWeather.locationName
             };
             updateRegionDraftUI();
-
             const modal = document.getElementById('regionModal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -745,9 +822,11 @@
             modal.classList.remove('flex');
         }
 
+        // CRUD actions
         function resetForm() {
+            const activeTank = getActiveTank();
             document.getElementById('editDocId').value = '';
-            document.getElementById('formTitle').textContent = '수조 데이터 기록';
+            document.getElementById('formTitle').textContent = `${activeTank.name} 데이터 기록`;
             document.getElementById('btnSubmitLog').textContent = '기록 저장';
             document.getElementById('btnCancelEdit').classList.add('hidden');
             document.getElementById('inputTemp').value = '';
@@ -755,10 +834,11 @@
             document.getElementById('inputTds').value = '';
             document.getElementById('inputNote').value = '';
             document.getElementById('inputDate').value = selectedDateStr || getTodayStr();
+            renderTankHeader();
         }
 
         window.startEditRecord = function(id) {
-            const item = allLogs.find((l) => l.id === id);
+            const item = getActiveTankLogs().find((l) => l.id === id);
             if (!item) return;
             document.getElementById('editDocId').value = item.id;
             document.getElementById('inputDate').value = item.date;
@@ -775,54 +855,32 @@
             const ok = await askConfirm('기록 삭제', '이 수조 기록을 정말 삭제하시겠습니까? 삭제된 데이터는 복구할 수 없습니다.');
             if (!ok) return;
 
-            const previousLogsBackup = [...allLogs];
-            allLogs = allLogs.filter((l) => l.id !== id);
+            logsByTank[activeTankId] = getActiveTankLogs().filter((l) => l.id !== id);
             rebuildIndexAndSort();
-            saveLogsToCache();
+            saveStateToStorage();
             renderAll();
             showToast('기록이 삭제되었습니다.');
-
-            if (db && currentUser && firebaseModules) {
-                pendingOps++;
-                setSyncStatus('syncing', '동기화 중...');
-                const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', id);
-                firebaseModules.deleteDoc(docRef)
-                    .then(() => {
-                        pendingOps = Math.max(0, pendingOps - 1);
-                        if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
-                    })
-                    .catch((err) => {
-                        console.error(err);
-                        pendingOps = Math.max(0, pendingOps - 1);
-                        allLogs = previousLogsBackup;
-                        rebuildIndexAndSort();
-                        saveLogsToCache();
-                        renderAll();
-                        setSyncStatus('error', '동기화 실패');
-                        showToast('삭제 동기화에 실패하여 복원되었습니다.', 'error');
-                    });
-            } else {
-                setSyncStatus('offline', '오프라인 저장됨');
-            }
         };
 
+        // Stats, Chart, Calendar & Search rendering
         function renderStats() {
-            const total = allLogs.length;
+            const tankLogs = getActiveTankLogs();
+            const total = tankLogs.length;
             document.getElementById('statTotalLogs').textContent = String(total);
             if (!total) {
                 document.getElementById('statAvgTemp').textContent = '--°C';
                 document.getElementById('statAvgPh').textContent = '--';
                 return;
             }
-            const avgTemp = allLogs.reduce((acc, r) => acc + Number(r.temp || 0), 0) / total;
-            const avgPh = allLogs.reduce((acc, r) => acc + Number(r.ph || 0), 0) / total;
+            const avgTemp = tankLogs.reduce((acc, r) => acc + Number(r.temp || 0), 0) / total;
+            const avgPh = tankLogs.reduce((acc, r) => acc + Number(r.ph || 0), 0) / total;
             document.getElementById('statAvgTemp').textContent = `${avgTemp.toFixed(1)}°C`;
             document.getElementById('statAvgPh').textContent = avgPh.toFixed(2);
         }
 
         function getMondayStartDate(dateObj) {
             const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
-            const day = d.getDay(); // 0 (Sun) - 6 (Sat)
+            const day = d.getDay();
             const diffToMonday = day === 0 ? -6 : 1 - day;
             d.setDate(d.getDate() + diffToMonday);
             return d;
@@ -839,14 +897,13 @@
             const now = new Date();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             const labelMap = { temp: '수온 (°C)', ph: 'pH', tds: 'TDS (ppm)' };
+            const tankLogs = getActiveTankLogs();
 
             if (currentPeriodRange === 'week') {
-                // 이번주: 월요일~일요일 일별 기록
                 const weekStart = getMondayStartDate(today);
                 const labels = [];
                 const values = [];
                 const weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
-
                 for (let i = 0; i < 7; i++) {
                     const dayDate = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
                     const dateStr = formatLocalDateStr(dayDate);
@@ -855,23 +912,19 @@
                     labels.push(`${dayDate.getMonth() + 1}/${dayDate.getDate()}(${weekdayNames[i]})`);
                     values.push(averageValues(nums));
                 }
-
                 return { label: `${labelMap[currentMetric]} · 이번주`, labels, values };
             }
 
             if (currentPeriodRange === 'month') {
-                // 이번달: 1주일(7일) 단위 평균 집계
                 const year = today.getFullYear();
                 const month = today.getMonth();
                 const daysInMonth = new Date(year, month + 1, 0).getDate();
                 const labels = [];
                 const values = [];
-
                 for (let startDay = 1; startDay <= daysInMonth; startDay += 7) {
                     const endDay = Math.min(daysInMonth, startDay + 6);
                     const weekIndex = Math.floor((startDay - 1) / 7) + 1;
                     const nums = [];
-
                     for (let d = startDay; d <= endDay; d++) {
                         const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                         const dayLogs = recordsByDate.get(dateStr) || [];
@@ -880,41 +933,33 @@
                             if (Number.isFinite(num)) nums.push(num);
                         }
                     }
-
                     labels.push(`${weekIndex}주차 (${month + 1}/${startDay}~${endDay})`);
                     values.push(averageValues(nums));
                 }
-
                 return { label: `${labelMap[currentMetric]} · 이번달(주간)`, labels, values };
             }
 
-            // 올해: 1월~12월 월간 평균 집계
             const year = today.getFullYear();
             const labels = [];
             const values = [];
             const buckets = Array.from({ length: 12 }, () => []);
-
-            for (const r of allLogs) {
+            for (const r of tankLogs) {
                 const dt = parseLocalDate(r.date);
                 if (!dt || dt.getFullYear() !== year) continue;
                 const num = Number(r[currentMetric]);
                 if (Number.isFinite(num)) buckets[dt.getMonth()].push(num);
             }
-
             for (let m = 0; m < 12; m++) {
                 labels.push(`${m + 1}월`);
                 values.push(averageValues(buckets[m]));
             }
-
             return { label: `${labelMap[currentMetric]} · ${year}년(월간)`, labels, values };
         }
 
         function renderChart() {
             const canvas = document.getElementById('waterChart');
             if (!canvas || typeof Chart === 'undefined') return;
-
             const series = buildChartSeries();
-
             if (waterChart) waterChart.destroy();
             waterChart = new Chart(canvas, {
                 type: 'line',
@@ -960,9 +1005,7 @@
             }
 
             for (let day = 1; day <= daysInMonth; day++) {
-                const mStr = String(month + 1).padStart(2, '0');
-                const dStr = String(day).padStart(2, '0');
-                const fullDateStr = `${year}-${mStr}-${dStr}`;
+                const fullDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const isToday = fullDateStr === todayStr;
                 const isSelected = fullDateStr === selectedDateStr;
                 const count = recordsByDate.get(fullDateStr)?.length || 0;
@@ -1033,18 +1076,20 @@
         function renderSearchResults() {
             const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
             const container = document.getElementById('searchResults');
+            const tankLogs = getActiveTankLogs();
             const matches = q
-                ? allLogs.filter((r) =>
+                ? tankLogs.filter((r) =>
                     String(r.date || '').toLowerCase().includes(q) ||
                     String(r.note || '').toLowerCase().includes(q) ||
                     String(r.weather || '').toLowerCase().includes(q))
-                : allLogs.slice(0, 20);
+                : tankLogs.slice(0, 20);
             container.innerHTML = matches.length
                 ? matches.map(renderRecordCard).join('')
                 : '<p class="text-xs text-slate-400">검색 결과가 없습니다.</p>';
         }
 
         function renderAll() {
+            renderTankTabs();
             renderStats();
             renderChart();
             renderCalendar();
@@ -1053,8 +1098,68 @@
             refreshIcons();
         }
 
-        // Event bindings
-        document.getElementById('btnGoogleAuth').addEventListener('click', handleGoogleAuthClick);
+        // Tank Modal bindings
+        document.getElementById('btnAddTank').addEventListener('click', () => openTankModal('add'));
+        document.getElementById('btnEditTank').addEventListener('click', () => openTankModal('edit'));
+        document.getElementById('btnCloseTankModal').addEventListener('click', closeTankModal);
+        document.getElementById('btnCancelTankModal').addEventListener('click', closeTankModal);
+
+        document.querySelectorAll('.tank-type-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setModalTankType(btn.dataset.tankType);
+            });
+        });
+
+        document.getElementById('tankForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('tankNameInput').value.trim();
+            const type = normalizeTankType(document.getElementById('tankTypeInput').value);
+            if (!name) return;
+
+            if (tankModalMode === 'add') {
+                if (tanks.length >= MAX_TANKS) {
+                    showToast(`수조는 최대 ${MAX_TANKS}개까지만 추가할 수 있습니다.`, 'error');
+                    return;
+                }
+                const newTank = { id: `tank_${Date.now()}`, name, type };
+                tanks.push(newTank);
+                logsByTank[newTank.id] = [];
+                activeTankId = newTank.id;
+                saveStateToStorage();
+                closeTankModal();
+                resetForm();
+                rebuildIndexAndSort();
+                renderAll();
+                showToast(`"${name}" (${TANK_TYPE_META[type].label}) 수조가 추가되었습니다.`);
+            } else {
+                const target = getActiveTank();
+                target.name = name;
+                target.type = type;
+                saveStateToStorage();
+                closeTankModal();
+                resetForm();
+                renderAll();
+                showToast('수조 이름 및 종류가 저장되었습니다.');
+            }
+        });
+
+        document.getElementById('btnDeleteTank').addEventListener('click', async () => {
+            if (tanks.length <= 1) return;
+            const target = getActiveTank();
+            const ok = await askConfirm('수조 삭제', `"${target.name}" 수조와 해당 기록을 모두 삭제하시겠습니까?`);
+            if (!ok) return;
+
+            tanks = tanks.filter((t) => t.id !== activeTankId);
+            delete logsByTank[activeTankId];
+            activeTankId = tanks[0].id;
+            saveStateToStorage();
+            resetForm();
+            rebuildIndexAndSort();
+            renderAll();
+            showToast('수조가 삭제되었습니다.');
+        });
+
+        // Region & Weather bindings
         document.getElementById('btnChangeRegion').addEventListener('click', openRegionModal);
         document.getElementById('btnCloseRegionModal').addEventListener('click', closeRegionModal);
         document.getElementById('btnCancelRegion').addEventListener('click', closeRegionModal);
@@ -1094,6 +1199,7 @@
             showToast('날씨 정보를 새로고침했습니다.');
         });
 
+        // Log Form & Chart bindings
         document.getElementById('btnCancelEdit').addEventListener('click', resetForm);
 
         document.querySelectorAll('.metric-btn').forEach((btn) => {
@@ -1159,115 +1265,60 @@
             const ph = parseFloat(document.getElementById('inputPh').value);
             const tds = parseInt(document.getElementById('inputTds').value, 10);
             const note = document.getElementById('inputNote').value.trim();
+            const activeTank = getActiveTank();
 
             const weatherSummary = currentWeather.temp !== null
                 ? `${currentWeather.condition}, ${currentWeather.temp}°C, 습도 ${currentWeather.humidity}%`
                 : '날씨 정보 없음';
 
-            const previousLogsBackup = [...allLogs];
-            const previousSelectedDate = selectedDateStr;
+            const currentList = getActiveTankLogs();
 
             if (editId) {
-                const idx = allLogs.findIndex((l) => l.id === editId);
+                const idx = currentList.findIndex((l) => l.id === editId);
                 if (idx === -1) return;
-                const updatedFields = { date, temp, ph, tds, note, updatedAt: Date.now() };
-                allLogs[idx] = { ...allLogs[idx], ...updatedFields };
+                currentList[idx] = {
+                    ...currentList[idx],
+                    date, temp, ph, tds, note,
+                    tankType: activeTank.type,
+                    updatedAt: Date.now()
+                };
                 rebuildIndexAndSort();
-                saveLogsToCache();
+                saveStateToStorage();
                 renderAll();
                 resetForm();
-                showToast('기록이 즉시 수정되었습니다.');
-
-                if (db && currentUser && firebaseModules) {
-                    pendingOps++;
-                    setSyncStatus('syncing', '동기화 중...');
-                    const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', editId);
-                    firebaseModules.updateDoc(docRef, updatedFields)
-                        .then(() => {
-                            pendingOps = Math.max(0, pendingOps - 1);
-                            if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
-                        })
-                        .catch((err) => {
-                            console.error(err);
-                            pendingOps = Math.max(0, pendingOps - 1);
-                            allLogs = previousLogsBackup;
-                            rebuildIndexAndSort();
-                            saveLogsToCache();
-                            renderAll();
-                            setSyncStatus('error', '동기화 실패');
-                            showToast('클라우드 수정 실패로 이전 상태로 복원되었습니다.', 'error');
-                        });
-                } else {
-                    setSyncStatus('offline', '오프라인 저장됨');
-                }
+                showToast('기록이 수정되었습니다.');
             } else {
-                const colRef = getLogsCollection();
-                const tempId = colRef && firebaseModules ? firebaseModules.doc(colRef).id : `local_${Date.now()}`;
-                const newDocData = {
+                const newDoc = {
+                    id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                     date, temp, ph, tds, note,
+                    tankType: activeTank.type,
                     weather: weatherSummary,
                     location: currentWeather.locationName,
                     createdAt: Date.now(),
                     updatedAt: Date.now()
                 };
-                allLogs.unshift({ id: tempId, ...newDocData });
+                currentList.unshift(newDoc);
+                logsByTank[activeTankId] = currentList;
                 selectedDateStr = date;
                 rebuildIndexAndSort();
-                saveLogsToCache();
+                saveStateToStorage();
                 renderAll();
                 resetForm();
-                showToast('수조 데이터가 즉시 저장되었습니다!');
-
-                if (colRef && currentUser && firebaseModules) {
-                    pendingOps++;
-                    setSyncStatus('syncing', '동기화 중...');
-                    const docRef = firebaseModules.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'aquarium_logs', tempId);
-                    firebaseModules.setDoc(docRef, newDocData)
-                        .then(() => {
-                            pendingOps = Math.max(0, pendingOps - 1);
-                            if (pendingOps === 0) setSyncStatus('synced', '동기화됨 ✓');
-                        })
-                        .catch((err) => {
-                            console.error(err);
-                            pendingOps = Math.max(0, pendingOps - 1);
-                            allLogs = previousLogsBackup;
-                            selectedDateStr = previousSelectedDate;
-                            rebuildIndexAndSort();
-                            saveLogsToCache();
-                            renderAll();
-                            setSyncStatus('error', '동기화 실패');
-                            showToast('클라우드 저장 실패로 되돌려졌습니다.', 'error');
-                        });
-                } else {
-                    setSyncStatus('offline', '오프라인 저장됨');
-                }
+                showToast('수조 데이터가 저장되었습니다!');
             }
         });
 
         // Initial Boot
         try {
             selectedDateStr = getTodayStr();
-            const inputDateEl = document.getElementById('inputDate');
-            if (inputDateEl) inputDateEl.value = selectedDateStr;
-
             loadSavedLocation();
-            const hasCache = loadLogsFromCache();
-            setSyncStatus(hasCache ? 'syncing' : 'offline', hasCache ? '로컬 데이터 로드됨' : '오프라인 저장됨');
+            loadTanksAndLogs();
+            resetForm();
             renderAll();
-
             fetchWeather(currentWeather.lat, currentWeather.lon, currentWeather.locationName);
-            initFirebase();
-
-            if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-                window.addEventListener('load', () => {
-                    navigator.serviceWorker.register('./sw.js').catch((err) => {
-                        console.warn('서비스 워커 등록 실패:', err);
-                    });
-                });
-            }
         } catch (bootErr) {
             console.error('초기화 중 오류 발생:', bootErr);
-            setSyncStatus('error', '초기화 오류');
+            showToast('초기화 중 오류가 발생했습니다.', 'error');
         }
     </script>
 </body>
